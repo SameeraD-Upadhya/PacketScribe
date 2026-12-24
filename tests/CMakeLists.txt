@@ -15,3 +15,4 @@ function(packetscribe_add_test target_name source_file)
 endfunction()
 
 packetscribe_add_test(test_smoke test_smoke.cpp)
+packetscribe_add_test(test_fixtures test_fixtures.cpp)
