@@ -1,0 +1,17 @@
+function(packetscribe_add_test target_name source_file)
+    add_executable(${target_name} ${source_file})
+    target_include_directories(${target_name}
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+            ${CMAKE_SOURCE_DIR}/include
+    )
+    target_link_libraries(${target_name}
+        PRIVATE
+            packetscribe_analysis
+            packetscribe_core
+    )
+    packetscribe_apply_options(${target_name})
+    add_test(NAME ${target_name} COMMAND ${target_name})
+endfunction()
+
+packetscribe_add_test(test_smoke test_smoke.cpp)
