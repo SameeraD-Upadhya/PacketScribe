@@ -247,4 +247,48 @@ void DnsTracker::finalize_all() {
     pending_.clear();
 }
 
+bool DnsTracker::try_link_flow(FlowSummary& flow) const {
+    if (flow.client_dir == ClientDir::Unknown) {
+        return false;
+    }
+    const Endpoint client = flow.client_endpoint();
+    const Endpoint server = flow.server_endpoint();
+
+    const DnsRecord* best = nullptr;
+    for (const auto& rec : completed_) {
+        if (!rec.answered) {
+            continue;
+        }
+        if (rec.client.ip_version != client.ip_version || rec.client.ip != client.ip) {
+            continue;
+        }
+        if (flow.start_ns < rec.query_time_ns ||
+            (flow.start_ns - rec.query_time_ns) > link_window_ns_) {
+            continue;
+        }
+        bool ip_match = false;
+        for (const auto& ans : rec.ip_answers) {
+            if (ans.ip_version == server.ip_version && ans.ip == server.ip) {
+                ip_match = true;
+                break;
+            }
+        }
+        if (!ip_match) {
+            continue;
+        }
+        if (!best || rec.query_time_ns > best->query_time_ns) {
+            best = &rec;
+        }
+    }
+
+    if (!best) {
+        return false;
+    }
+    flow.has_linked_dns = true;
+    flow.linked_dns_id = best->record_id;
+    flow.has_linked_dns_delay = best->has_delay;
+    flow.linked_dns_delay_ns = best->delay_ns;
+    return true;
+}
+
 }  // namespace packetscribe
