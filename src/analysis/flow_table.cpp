@@ -73,6 +73,7 @@ void FlowTable::update_state_and_direction(ActiveFlow& flow, const ps_decoded_pa
         if (!flow.syn_seen) {
             flow.syn_seen = true;
             flow.syn_from_a = is_a_to_b;
+            flow.summary.client_dir = is_a_to_b ? ClientDir::AtoB : ClientDir::BtoA;
             flow.syn_seq = pkt.tcp_seq;
             flow.syn_ts_ns = pkt.timestamp_ns;
             flow.summary.state = TcpConnState::SynSent;
