@@ -261,6 +261,8 @@ def main(argv: List[str]) -> int:
         plot_retransmissions(data["flows"], report_dir / "retransmissions.png", max_flows=top_n)
         findings = generate_findings(data["flows"], data["dns"])
         write_findings(findings, report_dir / "findings.txt")
+        for line in findings:
+            print(line)
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
