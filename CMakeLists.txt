@@ -55,3 +55,8 @@ target_link_libraries(packetscribe
         packetscribe_core
 )
 packetscribe_apply_options(packetscribe)
+
+if(PACKETSCRIBE_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
