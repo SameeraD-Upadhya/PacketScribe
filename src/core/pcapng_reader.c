@@ -250,3 +250,101 @@ ps_status ps_pcapng_parse_idb(ps_pcapng_reader* reader, const ps_pcapng_block* b
     reader->interfaces[reader->interface_count++] = iface;
     return PS_OK;
 }
+
+static int64_t pow10_u64(uint8_t exp) {
+    int64_t v = 1;
+    for (uint8_t i = 0u; i < exp && i < 18u; ++i) {
+        v *= 10;
+    }
+    return v;
+}
+
+static int64_t timestamp_to_ns(uint64_t raw_ts, const ps_pcapng_interface* iface) {
+    int64_t ns = 0;
+    if (!iface->ts_resol_is_binary) {
+        uint8_t exp = iface->ts_resol_exp;
+        if (exp == 9u) {
+            ns = (int64_t)raw_ts;
+        } else if (exp < 9u) {
+            ns = (int64_t)raw_ts * pow10_u64((uint8_t)(9u - exp));
+        } else {
+            int64_t div = pow10_u64((uint8_t)(exp - 9u));
+            ns = div > 0 ? (int64_t)(raw_ts / (uint64_t)div) : 0;
+        }
+    } else {
+        uint8_t exp = iface->ts_resol_exp;
+        if (exp >= 63u) {
+            ns = 0;
+        } else {
+            uint64_t sec = raw_ts >> exp;
+            uint64_t mask = (exp == 0u) ? 0u : ((UINT64_C(1) << exp) - 1u);
+            uint64_t frac = raw_ts & mask;
+            uint64_t sub_ns = 0u;
+            if (exp > 0u) {
+                /* Avoid 64-bit overflow via double only if exp is large */
+                sub_ns = (uint64_t)(((double)frac * 1000000000.0) / (double)(UINT64_C(1) << exp));
+            }
+            ns = (int64_t)(sec * UINT64_C(1000000000) + sub_ns);
+        }
+    }
+    return ns + (iface->ts_offset_sec * INT64_C(1000000000));
+}
+
+ps_status ps_pcapng_parse_epb(ps_pcapng_reader* reader, const ps_pcapng_block* block,
+                              ps_pcapng_packet* out_packet) {
+    if (!reader || !block || !out_packet) {
+        return PS_ERR_INVALID_ARG;
+    }
+    if (!reader->has_section) {
+        return PS_ERR_NO_SECTION;
+    }
+    if (block->body_len < 20u) {
+        reader->skip_counts[PS_SKIP_TRUNCATED_BLOCK]++;
+        return PS_ERR_TRUNCATED;
+    }
+
+    ps_byte_reader r;
+    ps_reader_init(&r, block->body, block->body_len);
+    int be = reader->big_endian;
+
+    uint32_t iface_id = 0u;
+    uint32_t ts_high = 0u;
+    uint32_t ts_low = 0u;
+    uint32_t cap_len = 0u;
+    uint32_t orig_len = 0u;
+    if (!ps_read_u32_endian(&r, be, &iface_id) ||
+        !ps_read_u32_endian(&r, be, &ts_high) ||
+        !ps_read_u32_endian(&r, be, &ts_low) ||
+        !ps_read_u32_endian(&r, be, &cap_len) ||
+        !ps_read_u32_endian(&r, be, &orig_len)) {
+        reader->skip_counts[PS_SKIP_TRUNCATED_BLOCK]++;
+        return PS_ERR_TRUNCATED;
+    }
+
+    if (iface_id >= reader->interface_count) {
+        reader->skip_counts[PS_SKIP_UNKNOWN_INTERFACE]++;
+        return PS_ERR_UNKNOWN_INTERFACE;
+    }
+
+    if (ps_reader_remaining(&r) < (size_t)cap_len) {
+        reader->skip_counts[PS_SKIP_TRUNCATED_BLOCK]++;
+        return PS_ERR_TRUNCATED;
+    }
+
+    const uint8_t* pkt_data = NULL;
+    if (!ps_read_slice(&r, (size_t)cap_len, &pkt_data)) {
+        reader->skip_counts[PS_SKIP_TRUNCATED_BLOCK]++;
+        return PS_ERR_TRUNCATED;
+    }
+
+    uint64_t raw_ts = ((uint64_t)ts_high << 32) | (uint64_t)ts_low;
+    const ps_pcapng_interface* iface = &reader->interfaces[iface_id];
+
+    out_packet->interface_id = iface_id;
+    out_packet->link_type = iface->link_type;
+    out_packet->timestamp_ns = timestamp_to_ns(raw_ts, iface);
+    out_packet->captured_len = cap_len;
+    out_packet->original_len = orig_len;
+    out_packet->data = pkt_data;
+    return PS_OK;
+}
