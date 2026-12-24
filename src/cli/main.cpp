@@ -87,6 +87,8 @@ int main(int argc, char* argv[]) {
               << res.total_packets << " packets, "
               << res.total_flows << " flows, "
               << res.total_dns << " DNS records, "
-              << res.skipped_total << " skipped\n";
+              << res.skipped_total << " skipped ("
+              << res.duration_ms << " ms, "
+              << static_cast<uint64_t>(res.packets_per_sec) << " pkt/s)\n";
     return 0;
 }

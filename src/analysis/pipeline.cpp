@@ -6,6 +6,7 @@
 #include "packetscribe/tcp_metrics.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <unordered_map>
 #include <vector>
@@ -73,8 +74,13 @@ AnalyzeResult run_analyze(const std::string& input_path,
 
     EngineContext ctx(cfg);
     ps_stream_stats stats{};
+    const auto t0 = std::chrono::steady_clock::now();
     const ps_status st = ps_stream_pcapng_file(
         input_path.c_str(), cfg.max_block_size_bytes, packet_cb, nullptr, &ctx, &stats);
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsed_s = std::chrono::duration<double>(t1 - t0).count();
+    res.duration_ms = elapsed_s * 1000.0;
+    res.packets_per_sec = elapsed_s > 0.0 ? (static_cast<double>(stats.total_packets) / elapsed_s) : 0.0;
 
     if (st != PS_OK) {
         res.exit_code = 2;

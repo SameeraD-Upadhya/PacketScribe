@@ -53,6 +53,9 @@ ActiveFlow& FlowTable::process_tcp(const ps_decoded_packet& pkt, bool& out_is_a_
         flow.summary.start_ns = pkt.timestamp_ns;
         flow.summary.last_seen_ns = pkt.timestamp_ns;
         it = active_.emplace(key, std::move(flow)).first;
+        if (!is_bare_syn) {
+            emit_event(pkt.timestamp_ns, it->second.summary.flow_id, "MID_CONNECTION");
+        }
     }
 
     ActiveFlow& flow = it->second;
