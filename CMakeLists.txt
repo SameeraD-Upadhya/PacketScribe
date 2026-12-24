@@ -40,6 +40,7 @@ packetscribe_apply_options(packetscribe_core)
 add_library(packetscribe_analysis STATIC
     src/analysis/version.cpp
     src/analysis/flow_table.cpp
+    src/analysis/tcp_metrics.cpp
 )
 target_include_directories(packetscribe_analysis
     PUBLIC
