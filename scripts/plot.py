@@ -121,6 +121,35 @@ def plot_waterfall(flows: List[Dict[str, str]], out_path: Path, max_flows: int =
     plt.close(fig)
 
 
+def plot_rtt_percentiles(flows: List[Dict[str, str]], out_path: Path, max_flows: int = 20) -> None:
+    with_rtt = [r for r in flows if _parse_int(r["rtt_p50_ns"]) is not None]
+    ranked = sorted(with_rtt, key=lambda r: _parse_int(r["rtt_p95_ns"]) or 0, reverse=True)[:max_flows]
+    fig, ax = plt.subplots(figsize=(10, max(4, 0.45 * max(1, len(ranked)))))
+    if not ranked:
+        ax.text(0.5, 0.5, "No data RTT samples available", ha="center", va="center", transform=ax.transAxes)
+        ax.set_axis_off()
+    else:
+        labels = [f"Flow {r['flow_id']} (n={r['rtt_sample_count']})" for r in ranked]
+        y = list(range(len(ranked)))
+        h = 0.25
+        p50 = [_ns_to_ms(_parse_int(r["rtt_p50_ns"])) for r in ranked]
+        p95 = [_ns_to_ms(_parse_int(r["rtt_p95_ns"])) for r in ranked]
+        p99 = [_ns_to_ms(_parse_int(r["rtt_p99_ns"])) for r in ranked]
+
+        ax.barh([i - h for i in y], p50, height=h, label="p50 (ms)", color="#4C78A8")
+        ax.barh(y, p95, height=h, label="p95 (ms)", color="#F58518")
+        ax.barh([i + h for i in y], p99, height=h, label="p99 (ms)", color="#E45756")
+        ax.set_yticks(y)
+        ax.set_yticklabels(labels, fontsize=8)
+        ax.invert_yaxis()
+        ax.set_xlabel("Data RTT (ms)")
+        ax.legend(loc="best", fontsize=8)
+    ax.set_title("PacketScribe Data RTT Percentiles (meaningful only on client-side captures)")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
 def main(argv: List[str]) -> int:
     if len(argv) < 2:
         print("Usage: python scripts/plot.py <report_dir>", file=sys.stderr)
@@ -129,6 +158,7 @@ def main(argv: List[str]) -> int:
     try:
         data = load_reports(report_dir)
         plot_waterfall(data["flows"], report_dir / "rtt_waterfall.png")
+        plot_rtt_percentiles(data["flows"], report_dir / "rtt_percentiles.png")
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
