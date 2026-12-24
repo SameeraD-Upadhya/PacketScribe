@@ -373,3 +373,39 @@ ps_skip_reason ps_decode_tcp(const uint8_t* data, size_t len,
     out->payload_len = len - hdr_len;
     return PS_SKIP_NONE;
 }
+
+ps_skip_reason ps_decode_udp(const uint8_t* data, size_t len,
+                             ps_decoded_packet* out) {
+    if (!data || !out || len < 8u) {
+        return PS_SKIP_TRUNCATED_UDP;
+    }
+
+    ps_byte_reader r;
+    ps_reader_init(&r, data, len);
+    uint16_t udp_len = 0u;
+    if (!ps_read_u16_be(&r, &out->src_port) ||
+        !ps_read_u16_be(&r, &out->dst_port) ||
+        !ps_read_u16_be(&r, &udp_len) ||
+        !ps_reader_skip(&r, 2u)) {
+        return PS_SKIP_TRUNCATED_UDP;
+    }
+
+    if (udp_len < 8u || (size_t)udp_len > len) {
+        return PS_SKIP_BAD_UDP_LENGTH;
+    }
+
+    out->payload = data + 8u;
+    out->payload_len = (size_t)udp_len - 8u;
+
+    if (out->src_port == PS_PORT_DNS || out->dst_port == PS_PORT_DNS) {
+        out->is_dns_udp = 1;
+        return PS_SKIP_NONE;
+    }
+    if (out->src_port == PS_PORT_DOT || out->dst_port == PS_PORT_DOT) {
+        return PS_SKIP_ENCRYPTED_DNS;
+    }
+    if (out->src_port == PS_PORT_QUIC || out->dst_port == PS_PORT_QUIC) {
+        return PS_SKIP_QUIC;
+    }
+    return PS_SKIP_UNSUPPORTED_L4;
+}
