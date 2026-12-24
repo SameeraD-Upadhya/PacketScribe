@@ -161,6 +161,7 @@ DnsTracker::DnsTracker(int64_t timeout_ns, int64_t link_window_ns)
     : timeout_ns_(timeout_ns), link_window_ns_(link_window_ns) {}
 
 bool DnsTracker::on_packet(const ps_decoded_packet& pkt) {
+    expire_timeouts(pkt.timestamp_ns);
     if (!pkt.is_dns_udp || !pkt.payload || pkt.payload_len == 0u) {
         return false;
     }
@@ -219,6 +220,31 @@ bool DnsTracker::on_packet(const ps_decoded_packet& pkt) {
         completed_.push_back(std::move(rec));
     }
     return true;
+}
+
+void DnsTracker::expire_timeouts(int64_t now_ns) {
+    std::vector<PendingKey> expired;
+    for (const auto& kv : pending_) {
+        if (timeout_ns_ > 0 && (now_ns - kv.second.query_time_ns) >= timeout_ns_) {
+            expired.push_back(kv.first);
+        }
+    }
+    for (const auto& k : expired) {
+        auto it = pending_.find(k);
+        if (it != pending_.end()) {
+            it->second.status = "unanswered";
+            completed_.push_back(std::move(it->second));
+            pending_.erase(it);
+        }
+    }
+}
+
+void DnsTracker::finalize_all() {
+    for (auto& kv : pending_) {
+        kv.second.status = "unanswered";
+        completed_.push_back(std::move(kv.second));
+    }
+    pending_.clear();
 }
 
 }  // namespace packetscribe
