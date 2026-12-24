@@ -36,8 +36,8 @@ int main(int argc, char* argv[]) {
 
     uint64_t t_ns = 1700000000ULL * 1000000000ULL;
     for (int i = 0; i < num_flows; ++i) {
-        const uint16_t cport = static_cast<uint16_t>(10000u + (i % 50000));
-        const uint16_t sport = static_cast<uint16_t>(443u + ((i / 50000) % 100));
+        const uint16_t cport = static_cast<uint16_t>(10000 + (i % 50000));
+        const uint16_t sport = static_cast<uint16_t>(443 + ((i / 50000) % 100));
         w.write_epb(0u, t_ns, ps_fixture::build_eth(cmac, smac, ps_fixture::kEtherIpv4,
                     ps_fixture::build_ipv4(cip, sip, ps_fixture::kProtoTcp,
                     ps_fixture::build_tcp(cport, sport, 1000u, 0u, ps_fixture::kTcpSyn))));
