@@ -70,16 +70,29 @@ bool TcpFlowMetrics::is_keep_alive(const DirectionMetrics& dir, const DirectionM
 void TcpFlowMetrics::track_data_segment(ActiveFlow& flow, DirectionMetrics& dir,
                                         const ps_decoded_packet& pkt,
                                         bool is_client_to_server) {
-    (void)is_client_to_server;
     const uint32_t seg_start = pkt.tcp_seq;
     const uint32_t seg_end = pkt.tcp_seq + static_cast<uint32_t>(pkt.payload_len);
 
+    bool is_rtx = false;
     if (dir.seen_data.overlaps(seg_start, seg_end)) {
         flow.summary.retransmissions++;
+        is_rtx = true;
     } else if (dir.seen_data.has_max_seq() && seq_lt(seg_start, dir.seen_data.max_seq_seen())) {
         flow.summary.out_of_order++;
     }
     dir.seen_data.insert(seg_start, seg_end);
+
+    if (is_client_to_server) {
+        if (is_rtx) {
+            for (auto& seg : outstanding_) {
+                if (seq_lt(seg_start, seg.seq_end) && seq_gt(seg_end, seg.seq_start)) {
+                    seg.retransmitted = true;
+                }
+            }
+        } else if (outstanding_.size() < 4096u) {
+            outstanding_.push_back(OutstandingSegment{seg_start, seg_end, pkt.timestamp_ns, false});
+        }
+    }
 }
 
 void TcpFlowMetrics::finalize(FlowSummary& summary) {
