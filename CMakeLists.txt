@@ -27,6 +27,7 @@ add_library(packetscribe_core STATIC
     src/core/byte_reader.c
     src/core/status.c
     src/core/pcapng_reader.c
+    src/core/decoder.c
 )
 target_include_directories(packetscribe_core
     PUBLIC
