@@ -24,6 +24,7 @@ packetscribe_add_test(test_dns test_dns.cpp)
 packetscribe_add_test(test_e2e test_e2e.cpp)
 packetscribe_add_test(test_corrupt test_corrupt.cpp)
 packetscribe_add_test(test_random_scenarios test_random_scenarios.cpp)
+packetscribe_add_test(test_memory_bound test_memory_bound.cpp)
 
 add_executable(bench_large_capture bench_large_capture.cpp)
 target_include_directories(bench_large_capture
