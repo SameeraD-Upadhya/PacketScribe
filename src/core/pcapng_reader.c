@@ -95,20 +95,14 @@ ps_status ps_pcapng_read_block(ps_pcapng_reader* reader, ps_pcapng_block* out_bl
 
     /* Detect SHB even when endianness differs from the current section */
     int is_shb = (raw_type == PS_PCAPNG_BLOCK_SHB);
-    if (is_shb) {
-        /* Peek magic lazily after reading header + body */
+    if (is_shb && (total_len < 12u || (total_len % 4u) != 0u || total_len > reader->max_block_size)) {
+        be = !be;
+        total_len = decode_u32(hdr + 4u, be);
     }
 
     if (total_len < 12u || (total_len % 4u) != 0u) {
-        /* If this might be a new SHB with opposite byte order, try swapping */
-        if (is_shb) {
-            be = !be;
-            total_len = decode_u32(hdr + 4u, be);
-        }
-        if (total_len < 12u || (total_len % 4u) != 0u) {
-            reader->skip_counts[PS_SKIP_BAD_BLOCK_LENGTH]++;
-            return PS_ERR_BAD_BLOCK_LEN;
-        }
+        reader->skip_counts[PS_SKIP_BAD_BLOCK_LENGTH]++;
+        return PS_ERR_BAD_BLOCK_LEN;
     }
 
     if (total_len > reader->max_block_size) {
@@ -347,4 +341,42 @@ ps_status ps_pcapng_parse_epb(ps_pcapng_reader* reader, const ps_pcapng_block* b
     out_packet->original_len = orig_len;
     out_packet->data = pkt_data;
     return PS_OK;
+}
+
+ps_status ps_pcapng_next_packet(ps_pcapng_reader* reader, ps_pcapng_packet* out_packet) {
+    if (!reader || !out_packet) {
+        return PS_ERR_INVALID_ARG;
+    }
+    for (;;) {
+        ps_pcapng_block blk;
+        ps_status st = ps_pcapng_read_block(reader, &blk);
+        if (st == PS_EOF) {
+            return PS_EOF;
+        }
+        if (st != PS_OK) {
+            return st;
+        }
+        if (blk.type == PS_PCAPNG_BLOCK_SHB) {
+            st = ps_pcapng_parse_shb(reader, &blk);
+            if (st != PS_OK) {
+                return st;
+            }
+        } else if (blk.type == PS_PCAPNG_BLOCK_IDB) {
+            st = ps_pcapng_parse_idb(reader, &blk);
+            if (st != PS_OK) {
+                return st;
+            }
+        } else if (blk.type == PS_PCAPNG_BLOCK_EPB) {
+            st = ps_pcapng_parse_epb(reader, &blk, out_packet);
+            if (st == PS_OK) {
+                return PS_OK;
+            }
+            if (st == PS_ERR_UNKNOWN_INTERFACE || st == PS_ERR_TRUNCATED) {
+                continue;
+            }
+            return st;
+        } else {
+            reader->skip_counts[PS_SKIP_UNKNOWN_BLOCK]++;
+        }
+    }
 }
