@@ -4,22 +4,22 @@
 #include "packetscribe/pcapng_reader.h"
 
 #include <cstdio>
+#include <fstream>
 #include <string>
 #include <vector>
 
 namespace {
 
 std::string write_temp_pcapng(const std::string& name, const std::vector<uint8_t>& bytes) {
-    const std::string path = name;
-    FILE* fp = std::fopen(path.c_str(), "wb");
-    if (!fp) {
+    std::ofstream out(name, std::ios::binary);
+    if (!out) {
         return "";
     }
     if (!bytes.empty()) {
-        std::fwrite(bytes.data(), 1u, bytes.size(), fp);
+        out.write(reinterpret_cast<const char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
     }
-    std::fclose(fp);
-    return path;
+    return out ? name : "";
 }
 
 }  // namespace
