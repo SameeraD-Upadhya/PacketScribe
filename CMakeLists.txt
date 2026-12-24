@@ -41,6 +41,7 @@ add_library(packetscribe_analysis STATIC
     src/analysis/version.cpp
     src/analysis/flow_table.cpp
     src/analysis/tcp_metrics.cpp
+    src/analysis/dns.cpp
 )
 target_include_directories(packetscribe_analysis
     PUBLIC
