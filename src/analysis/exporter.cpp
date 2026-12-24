@@ -68,4 +68,20 @@ bool export_dns_csv(const std::string& path, const std::vector<DnsRecord>& recor
     return csv.good();
 }
 
+bool export_events_csv(const std::string& path, const std::vector<FlowEvent>& events) {
+    CsvWriter csv(path);
+    if (!csv.is_open()) {
+        return false;
+    }
+    csv.write_row({"time_ns", "flow_id", "type"});
+    for (const auto& ev : events) {
+        csv.write_row({
+            std::to_string(ev.timestamp_ns),
+            std::to_string(ev.flow_id),
+            ev.type
+        });
+    }
+    return csv.good();
+}
+
 }  // namespace packetscribe
