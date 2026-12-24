@@ -50,9 +50,33 @@ void TcpFlowMetrics::on_packet(ActiveFlow& flow, const ps_decoded_packet& pkt, b
         track_data_segment(flow, dir, pkt, is_client);
     }
     if ((pkt.tcp_flags & PS_TCP_FLAG_ACK) != 0u) {
+        process_ack_for_rtt(flow, pkt, !is_client);
         dir.last_ack = pkt.tcp_ack;
         dir.has_last_ack = true;
     }
+}
+
+void TcpFlowMetrics::process_ack_for_rtt(ActiveFlow& flow, const ps_decoded_packet& pkt,
+                                         bool is_server_to_client) {
+    if (!is_server_to_client || flow.summary.client_dir == ClientDir::Unknown ||
+        outstanding_.empty()) {
+        return;
+    }
+
+    const uint32_t ack_num = pkt.tcp_ack;
+    std::size_t write = 0u;
+    for (std::size_t i = 0u; i < outstanding_.size(); ++i) {
+        const auto& seg = outstanding_[i];
+        if (seq_ge(ack_num, seg.seq_end)) {
+            if (!seg.retransmitted && pkt.timestamp_ns >= seg.sent_ns &&
+                rtt_samples_ns_.size() < max_rtt_samples_) {
+                rtt_samples_ns_.push_back(pkt.timestamp_ns - seg.sent_ns);
+            }
+        } else {
+            outstanding_[write++] = seg;
+        }
+    }
+    outstanding_.resize(write);
 }
 
 bool TcpFlowMetrics::is_keep_alive(const DirectionMetrics& dir, const DirectionMetrics& peer,
