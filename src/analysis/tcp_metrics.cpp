@@ -12,6 +12,19 @@ TcpFlowMetrics::TcpFlowMetrics(std::size_t max_intervals, std::size_t max_rtt_sa
 
 void TcpFlowMetrics::on_packet(ActiveFlow& flow, const ps_decoded_packet& pkt, bool is_a_to_b) {
     DirectionMetrics& dir = is_a_to_b ? dir_a_ : dir_b_;
+    const bool syn = (pkt.tcp_flags & PS_TCP_FLAG_SYN) != 0u;
+
+    if (syn) {
+        if (!dir.syn_seen) {
+            dir.syn_seen = true;
+            dir.syn_seq = pkt.tcp_seq;
+            dir.syn_ts_ns = pkt.timestamp_ns;
+        } else if (pkt.tcp_seq == dir.syn_seq) {
+            dir.syn_retransmitted = true;
+            flow.summary.retransmissions++;
+        }
+    }
+
     const bool is_client = (flow.summary.client_dir == ClientDir::AtoB && is_a_to_b) ||
                            (flow.summary.client_dir == ClientDir::BtoA && !is_a_to_b);
     if (pkt.payload_len > 0u) {
