@@ -24,3 +24,16 @@ packetscribe_add_test(test_dns test_dns.cpp)
 packetscribe_add_test(test_e2e test_e2e.cpp)
 packetscribe_add_test(test_corrupt test_corrupt.cpp)
 packetscribe_add_test(test_random_scenarios test_random_scenarios.cpp)
+
+add_executable(bench_large_capture bench_large_capture.cpp)
+target_include_directories(bench_large_capture
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(bench_large_capture
+    PRIVATE
+        packetscribe_analysis
+        packetscribe_core
+)
+packetscribe_apply_options(bench_large_capture)
