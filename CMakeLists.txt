@@ -28,6 +28,7 @@ add_library(packetscribe_core STATIC
     src/core/status.c
     src/core/pcapng_reader.c
     src/core/decoder.c
+    src/core/stream.c
 )
 target_include_directories(packetscribe_core
     PUBLIC
@@ -38,6 +39,7 @@ packetscribe_apply_options(packetscribe_core)
 # Analysis C++ library (flow table, TCP metrics, DNS, CSV export, config)
 add_library(packetscribe_analysis STATIC
     src/analysis/version.cpp
+    src/analysis/flow_table.cpp
 )
 target_include_directories(packetscribe_analysis
     PUBLIC
