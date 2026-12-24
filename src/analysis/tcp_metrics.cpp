@@ -119,8 +119,40 @@ void TcpFlowMetrics::track_data_segment(ActiveFlow& flow, DirectionMetrics& dir,
     }
 }
 
-void TcpFlowMetrics::finalize(FlowSummary& summary) {
+int64_t compute_nearest_rank_percentile(const std::vector<int64_t>& sorted, double p) {
+    if (sorted.empty()) {
+        return 0;
+    }
+    if (p <= 0.0) {
+        return sorted.front();
+    }
+    if (p >= 100.0) {
+        return sorted.back();
+    }
+    const double rank = std::ceil((p / 100.0) * static_cast<double>(sorted.size()));
+    std::size_t idx = (rank >= 1.0) ? static_cast<std::size_t>(rank) - 1u : 0u;
+    if (idx >= sorted.size()) {
+        idx = sorted.size() - 1u;
+    }
+    return sorted[idx];
+}
+
+void TcpFlowMetrics::compute_percentiles(FlowSummary& summary) const {
     summary.rtt_sample_count = static_cast<uint64_t>(rtt_samples_ns_.size());
+    if (rtt_samples_ns_.empty()) {
+        summary.has_percentiles = false;
+        return;
+    }
+    std::vector<int64_t> sorted = rtt_samples_ns_;
+    std::sort(sorted.begin(), sorted.end());
+    summary.has_percentiles = true;
+    summary.rtt_p50_ns = compute_nearest_rank_percentile(sorted, 50.0);
+    summary.rtt_p95_ns = compute_nearest_rank_percentile(sorted, 95.0);
+    summary.rtt_p99_ns = compute_nearest_rank_percentile(sorted, 99.0);
+}
+
+void TcpFlowMetrics::finalize(FlowSummary& summary) {
+    compute_percentiles(summary);
 }
 
 }  // namespace packetscribe
