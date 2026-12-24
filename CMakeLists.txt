@@ -19,6 +19,8 @@ option(PACKETSCRIBE_ENABLE_ASAN "Enable AddressSanitizer" OFF)
 option(PACKETSCRIBE_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer (GCC/Clang)" OFF)
 option(PACKETSCRIBE_BUILD_TESTS "Build PacketScribe tests" ON)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerOptions.cmake)
+
 # Core C library (streaming PCAPng reader + protocol decoders)
 add_library(packetscribe_core STATIC
     src/core/version.c
@@ -27,6 +29,7 @@ target_include_directories(packetscribe_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+packetscribe_apply_options(packetscribe_core)
 
 # Analysis C++ library (flow table, TCP metrics, DNS, CSV export, config)
 add_library(packetscribe_analysis STATIC
@@ -40,6 +43,7 @@ target_link_libraries(packetscribe_analysis
     PUBLIC
         packetscribe_core
 )
+packetscribe_apply_options(packetscribe_analysis)
 
 # CLI executable
 add_executable(packetscribe
@@ -50,3 +54,4 @@ target_link_libraries(packetscribe
         packetscribe_analysis
         packetscribe_core
 )
+packetscribe_apply_options(packetscribe)
