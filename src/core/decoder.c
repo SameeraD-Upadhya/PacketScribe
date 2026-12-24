@@ -299,3 +299,77 @@ void ps_format_ip(uint8_t ip_version, const uint8_t addr[16], char* out, size_t 
     }
     out[0] = '\0';
 }
+
+ps_skip_reason ps_decode_tcp(const uint8_t* data, size_t len,
+                             ps_decoded_packet* out) {
+    if (!data || !out || len < 20u) {
+        return PS_SKIP_TRUNCATED_TCP;
+    }
+
+    ps_byte_reader r;
+    ps_reader_init(&r, data, len);
+    uint8_t doff_byte = 0u;
+    if (!ps_read_u16_be(&r, &out->src_port) ||
+        !ps_read_u16_be(&r, &out->dst_port) ||
+        !ps_read_u32_be(&r, &out->tcp_seq) ||
+        !ps_read_u32_be(&r, &out->tcp_ack) ||
+        !ps_read_u8(&r, &doff_byte) ||
+        !ps_read_u8(&r, &out->tcp_flags) ||
+        !ps_read_u16_be(&r, &out->tcp_window) ||
+        !ps_reader_skip(&r, 4u)) {
+        return PS_SKIP_TRUNCATED_TCP;
+    }
+
+    uint8_t doff_words = (uint8_t)(doff_byte >> 4);
+    size_t hdr_len = (size_t)doff_words * 4u;
+    if (doff_words < 5u || hdr_len > len) {
+        return PS_SKIP_BAD_TCP_HEADER;
+    }
+
+    /* Parse TCP options */
+    size_t opt_end = hdr_len;
+    size_t opt_pos = 20u;
+    while (opt_pos < opt_end) {
+        uint8_t kind = data[opt_pos];
+        if (kind == 0u) {  /* EOL */
+            break;
+        }
+        if (kind == 1u) {  /* NOP */
+            opt_pos++;
+            continue;
+        }
+        if (opt_pos + 2u > opt_end) {
+            break;
+        }
+        uint8_t olen = data[opt_pos + 1u];
+        if (olen < 2u || opt_pos + olen > opt_end) {
+            break;
+        }
+        if (kind == 2u && olen == 4u) {
+            uint16_t mss = 0u;
+            if (ps_peek_u16_endian(data, opt_end, opt_pos + 2u, 1, &mss)) {
+                out->has_tcp_mss = 1;
+                out->tcp_mss = mss;
+            }
+        } else if (kind == 3u && olen == 3u) {
+            out->has_tcp_wscale = 1;
+            out->tcp_wscale = data[opt_pos + 2u];
+        } else if (kind == 4u && olen == 2u) {
+            out->has_tcp_sack_perm = 1;
+        } else if (kind == 8u && olen == 10u) {
+            uint32_t tsval = 0u;
+            uint32_t tsecr = 0u;
+            if (ps_peek_u32_endian(data, opt_end, opt_pos + 2u, 1, &tsval) &&
+                ps_peek_u32_endian(data, opt_end, opt_pos + 6u, 1, &tsecr)) {
+                out->has_tcp_ts = 1;
+                out->tcp_tsval = tsval;
+                out->tcp_tsecr = tsecr;
+            }
+        }
+        opt_pos += olen;
+    }
+
+    out->payload = data + hdr_len;
+    out->payload_len = len - hdr_len;
+    return PS_SKIP_NONE;
+}
