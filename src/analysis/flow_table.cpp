@@ -33,8 +33,19 @@ void FlowTable::finalize_flow(const FlowKey& key) {
 }
 
 ActiveFlow& FlowTable::process_tcp(const ps_decoded_packet& pkt, bool& out_is_a_to_b) {
+    expire_idle(pkt.timestamp_ns);
     const FlowKey key = FlowKey::make(pkt, out_is_a_to_b);
     auto it = active_.find(key);
+
+    const bool is_bare_syn = ((pkt.tcp_flags & PS_TCP_FLAG_SYN) != 0u) &&
+                             ((pkt.tcp_flags & PS_TCP_FLAG_ACK) == 0u);
+    if (it != active_.end() && is_bare_syn &&
+        (it->second.summary.state == TcpConnState::Closed ||
+         it->second.summary.state == TcpConnState::Closing)) {
+        finalize_flow(key);
+        it = active_.end();
+    }
+
     if (it == active_.end()) {
         ActiveFlow flow;
         flow.summary.flow_id = next_id_++;
