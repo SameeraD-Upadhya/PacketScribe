@@ -12,6 +12,7 @@ TcpFlowMetrics::TcpFlowMetrics(std::size_t max_intervals, std::size_t max_rtt_sa
 
 void TcpFlowMetrics::on_packet(ActiveFlow& flow, const ps_decoded_packet& pkt, bool is_a_to_b) {
     DirectionMetrics& dir = is_a_to_b ? dir_a_ : dir_b_;
+    DirectionMetrics& peer = is_a_to_b ? dir_b_ : dir_a_;
     const bool syn = (pkt.tcp_flags & PS_TCP_FLAG_SYN) != 0u;
 
     if (syn) {
@@ -25,6 +26,11 @@ void TcpFlowMetrics::on_packet(ActiveFlow& flow, const ps_decoded_packet& pkt, b
         }
     }
 
+    if (is_keep_alive(dir, peer, pkt)) {
+        flow.summary.keep_alives++;
+        return;
+    }
+
     const bool is_client = (flow.summary.client_dir == ClientDir::AtoB && is_a_to_b) ||
                            (flow.summary.client_dir == ClientDir::BtoA && !is_a_to_b);
     if (pkt.payload_len > 0u) {
@@ -36,6 +42,18 @@ void TcpFlowMetrics::on_packet(ActiveFlow& flow, const ps_decoded_packet& pkt, b
     }
 }
 
+bool TcpFlowMetrics::is_keep_alive(const DirectionMetrics& dir, const DirectionMetrics& peer,
+                                   const ps_decoded_packet& pkt) const {
+    (void)dir;
+    if ((pkt.tcp_flags & (PS_TCP_FLAG_SYN | PS_TCP_FLAG_FIN | PS_TCP_FLAG_RST)) != 0u) {
+        return false;
+    }
+    if (pkt.payload_len > 1u || !peer.has_last_ack) {
+        return false;
+    }
+    return pkt.tcp_seq == (peer.last_ack - 1u);
+}
+
 void TcpFlowMetrics::track_data_segment(ActiveFlow& flow, DirectionMetrics& dir,
                                         const ps_decoded_packet& pkt,
                                         bool is_client_to_server) {
@@ -45,6 +63,8 @@ void TcpFlowMetrics::track_data_segment(ActiveFlow& flow, DirectionMetrics& dir,
 
     if (dir.seen_data.overlaps(seg_start, seg_end)) {
         flow.summary.retransmissions++;
+    } else if (dir.seen_data.has_max_seq() && seq_lt(seg_start, dir.seen_data.max_seq_seen())) {
+        flow.summary.out_of_order++;
     }
     dir.seen_data.insert(seg_start, seg_end);
 }
