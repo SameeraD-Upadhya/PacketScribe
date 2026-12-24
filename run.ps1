@@ -3,9 +3,9 @@
     Master build, test, analyse, and plot runner for PacketScribe (Windows PowerShell).
 
 .EXAMPLE
-    .\scripts\run.ps1 -RunTests
-    .\scripts\run.ps1 -InputFile capture.pcapng -OutDir reports\run1
-    .\scripts\run.ps1 -InputFile capture.pcapng -OutDir reports\run1 -Preset debug -RunTests -CompareTshark
+    .\run.ps1 -RunTests
+    .\run.ps1 -InputFile capture.pcapng -OutDir reports\run1
+    .\run.ps1 -InputFile capture.pcapng -OutDir reports\run1 -Preset debug -RunTests -CompareTshark
 #>
 [CmdletBinding()]
 param(
@@ -23,7 +23,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$RepoRoot = Split-Path -Parent $PSScriptRoot
+$RepoRoot = $PSScriptRoot
 Push-Location $RepoRoot
 try {
     # Ensure WinLibs GCC/CMake/Ninja is on PATH when installed via WinGet

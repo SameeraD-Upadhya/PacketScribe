@@ -2,7 +2,7 @@
 # Master build, test, analyse, and plot runner for PacketScribe (Linux/macOS).
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
 INPUT_FILE=""
@@ -17,7 +17,7 @@ COMPARE_TSHARK=0
 
 usage() {
     cat <<EOF
-Usage: ./scripts/run.sh [options]
+Usage: ./run.sh [options]
 
 Options:
   -i, --input <file.pcapng>   Input PCAPng file to analyse
