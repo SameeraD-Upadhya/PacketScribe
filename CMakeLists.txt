@@ -71,3 +71,19 @@ if(PACKETSCRIBE_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+include(GNUInstallDirs)
+install(TARGETS packetscribe
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+install(FILES config/default.ini
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/packetscribe/config
+)
+install(FILES scripts/plot.py scripts/requirements.txt scripts/compare_tshark.py
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/packetscribe/scripts
+)
+
+set(CPACK_PACKAGE_NAME "PacketScribe")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY ${PROJECT_DESCRIPTION})
+include(CPack)

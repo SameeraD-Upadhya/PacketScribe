@@ -21,7 +21,8 @@ struct AnalyzeResult {
 
 AnalyzeResult run_analyze(const std::string& input_path,
                           const std::string& output_dir,
-                          const Config& cfg);
+                          const Config& cfg,
+                          uint64_t flow_filter_id = 0u);
 
 }  // namespace packetscribe
 

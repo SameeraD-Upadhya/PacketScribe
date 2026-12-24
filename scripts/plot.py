@@ -242,16 +242,27 @@ def write_findings(lines: List[str], out_path: Path) -> None:
 
 def main(argv: List[str]) -> int:
     if len(argv) < 2:
-        print("Usage: python scripts/plot.py <report_dir>", file=sys.stderr)
+        print("Usage: python scripts/plot.py <report_dir> [--top <N>]", file=sys.stderr)
         return 1
     report_dir = Path(argv[1])
+    top_n = 20
+    if len(argv) >= 4 and argv[2] == "--top":
+        try:
+            top_n = int(argv[3])
+            if top_n < 1:
+                raise ValueError("top must be >= 1")
+        except ValueError as exc:
+            print(f"Error: invalid --top value: {exc}", file=sys.stderr)
+            return 1
     try:
         data = load_reports(report_dir)
-        plot_waterfall(data["flows"], report_dir / "rtt_waterfall.png")
-        plot_rtt_percentiles(data["flows"], report_dir / "rtt_percentiles.png")
-        plot_retransmissions(data["flows"], report_dir / "retransmissions.png")
+        plot_waterfall(data["flows"], report_dir / "rtt_waterfall.png", max_flows=top_n)
+        plot_rtt_percentiles(data["flows"], report_dir / "rtt_percentiles.png", max_flows=top_n)
+        plot_retransmissions(data["flows"], report_dir / "retransmissions.png", max_flows=top_n)
         findings = generate_findings(data["flows"], data["dns"])
         write_findings(findings, report_dir / "findings.txt")
+        for line in findings:
+            print(line)
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2

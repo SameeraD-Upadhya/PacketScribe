@@ -69,7 +69,8 @@ void packet_cb(const ps_decoded_packet* pkt, void* user_ctx) {
 
 AnalyzeResult run_analyze(const std::string& input_path,
                           const std::string& output_dir,
-                          const Config& cfg) {
+                          const Config& cfg,
+                          uint64_t flow_filter_id) {
     AnalyzeResult res;
 
     EngineContext ctx(cfg);
@@ -110,12 +111,30 @@ AnalyzeResult run_analyze(const std::string& input_path,
         return res;
     }
 
+    std::vector<FlowSummary> exported_flows;
+    std::vector<FlowEvent> exported_events;
+    if (flow_filter_id > 0u) {
+        for (const auto& fs : ctx.finalized_flows) {
+            if (fs.flow_id == flow_filter_id) {
+                exported_flows.push_back(fs);
+            }
+        }
+        for (const auto& ev : ctx.events) {
+            if (ev.flow_id == flow_filter_id) {
+                exported_events.push_back(ev);
+            }
+        }
+    } else {
+        exported_flows = ctx.finalized_flows;
+        exported_events = ctx.events;
+    }
+
     const fs::path out(output_dir);
-    if (!export_flows_csv((out / "flows.csv").string(), ctx.finalized_flows) ||
+    if (!export_flows_csv((out / "flows.csv").string(), exported_flows) ||
         !export_dns_csv((out / "dns.csv").string(), ctx.dns.records()) ||
-        !export_events_csv((out / "events.csv").string(), ctx.events) ||
+        !export_events_csv((out / "events.csv").string(), exported_events) ||
         !export_summary_csv((out / "summary.csv").string(), stats,
-                            static_cast<uint64_t>(ctx.finalized_flows.size()),
+                            static_cast<uint64_t>(exported_flows.size()),
                             static_cast<uint64_t>(ctx.dns.records().size()))) {
         res.exit_code = 3;
         res.error = "failed to write CSV reports to: " + output_dir;
@@ -124,7 +143,7 @@ AnalyzeResult run_analyze(const std::string& input_path,
 
     res.exit_code = 0;
     res.total_packets = stats.total_packets;
-    res.total_flows = static_cast<uint64_t>(ctx.finalized_flows.size());
+    res.total_flows = static_cast<uint64_t>(exported_flows.size());
     res.total_dns = static_cast<uint64_t>(ctx.dns.records().size());
     res.skipped_total = stats.skipped_total;
     return res;

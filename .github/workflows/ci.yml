@@ -20,6 +20,9 @@ jobs:
           - name: Linux GCC Release
             os: ubuntu-latest
             preset: release
+          - name: Linux GCC ASan+UBSan
+            os: ubuntu-latest
+            preset: asan-ubsan
           - name: Windows MSVC Debug
             os: windows-latest
             preset: debug
@@ -43,3 +46,21 @@ jobs:
 
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
+
+  python-plots:
+    name: Python Plot Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install requirements
+        run: python -m pip install -r scripts/requirements.txt
+
+      - name: Run plot unit tests
+        run: python -m unittest tests/test_plot.py -v
