@@ -120,3 +120,45 @@ ps_skip_reason ps_decode_ipv4(const uint8_t* data, size_t len,
     *out_l4_len = eff_len - ihl_bytes;
     return PS_SKIP_NONE;
 }
+
+ps_skip_reason ps_decode_ipv6(const uint8_t* data, size_t len,
+                              ps_decoded_packet* out,
+                              const uint8_t** out_l4,
+                              size_t* out_l4_len) {
+    if (!data || !out || !out_l4 || !out_l4_len) {
+        return PS_SKIP_TRUNCATED_IPV6;
+    }
+    if (len < 40u) {
+        return PS_SKIP_TRUNCATED_IPV6;
+    }
+
+    uint8_t version = (uint8_t)(data[0] >> 4);
+    if (version != 6u) {
+        return PS_SKIP_BAD_IPV6_HEADER;
+    }
+
+    ps_byte_reader r;
+    ps_reader_init(&r, data, len);
+    uint16_t payload_len = 0u;
+    uint8_t next_hdr = 0u;
+    if (!ps_reader_skip(&r, 4u) ||
+        !ps_read_u16_be(&r, &payload_len) ||
+        !ps_read_u8(&r, &next_hdr) ||
+        !ps_reader_skip(&r, 1u) ||
+        !ps_read_bytes(&r, out->src_ip, 16u) ||
+        !ps_read_bytes(&r, out->dst_ip, 16u)) {
+        return PS_SKIP_TRUNCATED_IPV6;
+    }
+
+    size_t avail = len - 40u;
+    size_t eff_len = (payload_len == 0u) ? avail : (size_t)payload_len;
+    if (eff_len > avail) {
+        return PS_SKIP_BAD_IPV6_HEADER;
+    }
+
+    out->ip_version = 6u;
+    out->l4_proto = next_hdr;
+    *out_l4 = data + 40u;
+    *out_l4_len = eff_len;
+    return PS_SKIP_NONE;
+}
