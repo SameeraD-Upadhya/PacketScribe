@@ -99,6 +99,60 @@ bool dns_parse_message(const uint8_t* msg, std::size_t msg_len, DnsMessage& out)
         }
         ps_peek_u16_endian(msg, msg_len, pos, 1, &out.qtype);
         ps_peek_u16_endian(msg, msg_len, pos + 2u, 1, &out.qclass);
+        pos += 4u;
+    }
+
+    // Skip any extra questions beyond the first
+    for (uint16_t q = 1u; q < out.qd_count; ++q) {
+        std::string ignored;
+        std::size_t next_pos = 0;
+        if (!dns_decompress_name(msg, msg_len, pos, ignored, next_pos)) {
+            return false;
+        }
+        pos = next_pos;
+        if (pos + 4u > msg_len) {
+            return false;
+        }
+        pos += 4u;
+    }
+
+    for (uint16_t i = 0u; i < out.an_count; ++i) {
+        std::string aname;
+        std::size_t next_pos = 0;
+        if (!dns_decompress_name(msg, msg_len, pos, aname, next_pos)) {
+            return false;
+        }
+        pos = next_pos;
+        if (pos + 10u > msg_len) {
+            return false;
+        }
+        uint16_t rtype = 0;
+        uint16_t rdlen = 0;
+        ps_peek_u16_endian(msg, msg_len, pos, 1, &rtype);
+        ps_peek_u16_endian(msg, msg_len, pos + 8u, 1, &rdlen);
+        pos += 10u;
+        if (pos + rdlen > msg_len) {
+            return false;
+        }
+
+        if (rtype == kDnsTypeA && rdlen == 4u) {
+            DnsIpAnswer ans;
+            ans.ip_version = 4u;
+            std::memcpy(ans.ip.data(), msg + pos, 4u);
+            out.ip_answers.push_back(ans);
+        } else if (rtype == kDnsTypeAaaa && rdlen == 16u) {
+            DnsIpAnswer ans;
+            ans.ip_version = 6u;
+            std::memcpy(ans.ip.data(), msg + pos, 16u);
+            out.ip_answers.push_back(ans);
+        } else if (rtype == kDnsTypeCname) {
+            std::string target;
+            std::size_t ignored = 0;
+            if (dns_decompress_name(msg, msg_len, pos, target, ignored)) {
+                out.cname_answers.push_back(std::move(target));
+            }
+        }
+        pos += rdlen;
     }
     return true;
 }
