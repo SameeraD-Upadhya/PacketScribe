@@ -1,3 +1,5 @@
+#include "packetscribe/config.hpp"
+#include "packetscribe/pipeline.hpp"
 #include "packetscribe/version.h"
 
 #include <iostream>
@@ -66,6 +68,25 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cerr << "Error: analyze pipeline not yet wired for '" << input_path << "'\n";
-    return 2;
+    packetscribe::Config cfg;
+    if (!config_path.empty()) {
+        std::string err;
+        if (!packetscribe::load_config_file(config_path, cfg, err)) {
+            std::cerr << "Error: " << err << "\n";
+            return 1;
+        }
+    }
+
+    const packetscribe::AnalyzeResult res = packetscribe::run_analyze(input_path, output_dir, cfg);
+    if (res.exit_code != 0) {
+        std::cerr << "Error: " << res.error << "\n";
+        return res.exit_code;
+    }
+
+    std::cout << "PacketScribe complete: "
+              << res.total_packets << " packets, "
+              << res.total_flows << " flows, "
+              << res.total_dns << " DNS records, "
+              << res.skipped_total << " skipped\n";
+    return 0;
 }
