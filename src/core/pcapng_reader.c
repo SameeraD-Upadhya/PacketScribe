@@ -141,3 +141,39 @@ ps_status ps_pcapng_read_block(ps_pcapng_reader* reader, ps_pcapng_block* out_bl
     out_block->body_len = (size_t)total_len - 12u;
     return PS_OK;
 }
+
+ps_status ps_pcapng_parse_shb(ps_pcapng_reader* reader, const ps_pcapng_block* block) {
+    if (!reader || !block || block->body_len < 16u) {
+        return PS_ERR_TRUNCATED;
+    }
+    const uint8_t* b = block->body;
+    uint32_t magic_le = decode_u32(b, 0);
+    uint32_t magic_be = decode_u32(b, 1);
+    int be = 0;
+    if (magic_le == PS_PCAPNG_BYTE_ORDER_MAGIC) {
+        be = 0;
+    } else if (magic_be == PS_PCAPNG_BYTE_ORDER_MAGIC) {
+        be = 1;
+    } else {
+        return PS_ERR_BAD_MAGIC;
+    }
+
+    ps_byte_reader r;
+    ps_reader_init(&r, b, block->body_len);
+    uint32_t magic = 0u;
+    uint16_t major = 0u;
+    uint16_t minor = 0u;
+    uint64_t section_len = 0u;
+    if (!ps_read_u32_endian(&r, be, &magic) ||
+        !ps_read_u16_endian(&r, be, &major) ||
+        !ps_read_u16_endian(&r, be, &minor) ||
+        !ps_read_u64_endian(&r, be, &section_len)) {
+        return PS_ERR_TRUNCATED;
+    }
+
+    reader->big_endian = be;
+    reader->has_section = 1;
+    reader->section_count++;
+    reader->interface_count = 0u;
+    return PS_OK;
+}
