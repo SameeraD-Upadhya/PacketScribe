@@ -82,13 +82,53 @@ def load_reports(report_dir: Path) -> Dict[str, object]:
     }
 
 
+def _ns_to_ms(val: Optional[int]) -> float:
+    return (val / 1_000_000.0) if val is not None else 0.0
+
+
+def plot_waterfall(flows: List[Dict[str, str]], out_path: Path, max_flows: int = 20) -> None:
+    def total_delay(row: Dict[str, str]) -> int:
+        return (
+            (_parse_int(row["dns_delay_ns"]) or 0)
+            + (_parse_int(row["handshake_rtt_ns"]) or 0)
+            + (_parse_int(row["first_data_delay_ns"]) or 0)
+        )
+
+    ranked = sorted(flows, key=total_delay, reverse=True)[:max_flows]
+    fig, ax = plt.subplots(figsize=(10, max(4, 0.45 * max(1, len(ranked)))))
+    if not ranked:
+        ax.text(0.5, 0.5, "No flow data available", ha="center", va="center", transform=ax.transAxes)
+        ax.set_axis_off()
+    else:
+        labels = [f"Flow {r['flow_id']} ({r['server']})" for r in ranked]
+        dns_ms = [_ns_to_ms(_parse_int(r["dns_delay_ns"])) for r in ranked]
+        hs_ms = [_ns_to_ms(_parse_int(r["handshake_rtt_ns"])) for r in ranked]
+        fd_ms = [_ns_to_ms(_parse_int(r["first_data_delay_ns"])) for r in ranked]
+        y = list(range(len(ranked)))
+
+        ax.barh(y, dns_ms, label="DNS delay (ms)", color="#4C78A8")
+        ax.barh(y, hs_ms, left=dns_ms, label="Handshake RTT (ms)", color="#F58518")
+        left_fd = [d + h for d, h in zip(dns_ms, hs_ms)]
+        ax.barh(y, fd_ms, left=left_fd, label="First-data delay (ms)", color="#54A24B")
+        ax.set_yticks(y)
+        ax.set_yticklabels(labels, fontsize=8)
+        ax.invert_yaxis()
+        ax.set_xlabel("Delay (ms)")
+        ax.legend(loc="best", fontsize=8)
+    ax.set_title("PacketScribe Latency Waterfall (client-side capture required for Data RTT)")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
 def main(argv: List[str]) -> int:
     if len(argv) < 2:
         print("Usage: python scripts/plot.py <report_dir>", file=sys.stderr)
         return 1
     report_dir = Path(argv[1])
     try:
-        load_reports(report_dir)
+        data = load_reports(report_dir)
+        plot_waterfall(data["flows"], report_dir / "rtt_waterfall.png")
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
