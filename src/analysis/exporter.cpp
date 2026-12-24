@@ -84,4 +84,28 @@ bool export_events_csv(const std::string& path, const std::vector<FlowEvent>& ev
     return csv.good();
 }
 
+bool export_summary_csv(const std::string& path, const ps_stream_stats& stats,
+                        uint64_t total_flows, uint64_t total_dns_records) {
+    CsvWriter csv(path);
+    if (!csv.is_open()) {
+        return false;
+    }
+    csv.write_row({"metric", "value"});
+    csv.write_row({"total_packets", std::to_string(stats.total_packets)});
+    csv.write_row({"decoded_tcp", std::to_string(stats.decoded_tcp)});
+    csv.write_row({"decoded_udp_dns", std::to_string(stats.decoded_udp_dns)});
+    csv.write_row({"total_flows", std::to_string(total_flows)});
+    csv.write_row({"total_dns_records", std::to_string(total_dns_records)});
+    csv.write_row({"skipped_total", std::to_string(stats.skipped_total)});
+    for (int i = 1; i < PS_SKIP_COUNT; ++i) {
+        if (stats.skip_counts[i] > 0u) {
+            csv.write_row({
+                std::string("skip_") + ps_skip_reason_str(static_cast<ps_skip_reason>(i)),
+                std::to_string(stats.skip_counts[i])
+            });
+        }
+    }
+    return csv.good();
+}
+
 }  // namespace packetscribe
