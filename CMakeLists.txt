@@ -24,6 +24,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerOptions.cmake)
 # Core C library (streaming PCAPng reader + protocol decoders)
 add_library(packetscribe_core STATIC
     src/core/version.c
+    src/core/byte_reader.c
+    src/core/status.c
+    src/core/pcapng_reader.c
 )
 target_include_directories(packetscribe_core
     PUBLIC

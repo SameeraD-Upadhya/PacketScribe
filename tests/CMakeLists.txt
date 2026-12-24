@@ -16,3 +16,4 @@ endfunction()
 
 packetscribe_add_test(test_smoke test_smoke.cpp)
 packetscribe_add_test(test_fixtures test_fixtures.cpp)
+packetscribe_add_test(test_reader test_reader.cpp)

@@ -1,0 +1,63 @@
+#ifndef PACKETSCRIBE_STATUS_H
+#define PACKETSCRIBE_STATUS_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum ps_status {
+    PS_OK = 0,
+    PS_EOF = 1,
+    PS_ERR_INVALID_ARG = 2,
+    PS_ERR_IO = 3,
+    PS_ERR_TRUNCATED = 4,
+    PS_ERR_BAD_MAGIC = 5,
+    PS_ERR_OVERSIZED_BLOCK = 6,
+    PS_ERR_BAD_BLOCK_LEN = 7,
+    PS_ERR_MALFORMED_OPTION = 8,
+    PS_ERR_NO_SECTION = 9,
+    PS_ERR_UNKNOWN_INTERFACE = 10,
+    PS_ERR_OUT_OF_MEMORY = 11,
+    PS_ERR_UNSUPPORTED = 12
+} ps_status;
+
+typedef enum ps_skip_reason {
+    PS_SKIP_NONE = 0,
+    PS_SKIP_TRUNCATED_BLOCK,
+    PS_SKIP_OVERSIZED_BLOCK,
+    PS_SKIP_BAD_BLOCK_LENGTH,
+    PS_SKIP_UNKNOWN_BLOCK,
+    PS_SKIP_UNKNOWN_INTERFACE,
+    PS_SKIP_UNSUPPORTED_LINKTYPE,
+    PS_SKIP_TRUNCATED_ETH,
+    PS_SKIP_UNSUPPORTED_ETHERTYPE,
+    PS_SKIP_TRUNCATED_VLAN,
+    PS_SKIP_TRUNCATED_IPV4,
+    PS_SKIP_BAD_IPV4_HEADER,
+    PS_SKIP_IPV4_FRAGMENT,
+    PS_SKIP_TRUNCATED_IPV6,
+    PS_SKIP_BAD_IPV6_HEADER,
+    PS_SKIP_IPV6_FRAGMENT,
+    PS_SKIP_IPV6_EXT_LIMIT,
+    PS_SKIP_UNSUPPORTED_L4,
+    PS_SKIP_TRUNCATED_TCP,
+    PS_SKIP_BAD_TCP_HEADER,
+    PS_SKIP_TRUNCATED_UDP,
+    PS_SKIP_BAD_UDP_LENGTH,
+    PS_SKIP_QUIC,
+    PS_SKIP_ENCRYPTED_DNS,
+    PS_SKIP_DNS_OVER_TCP,
+    PS_SKIP_MALFORMED_DNS,
+    PS_SKIP_COUNT
+} ps_skip_reason;
+
+const char* ps_status_str(ps_status st);
+const char* ps_skip_reason_str(ps_skip_reason reason);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PACKETSCRIBE_STATUS_H */
