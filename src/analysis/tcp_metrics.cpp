@@ -14,6 +14,7 @@ void TcpFlowMetrics::on_packet(ActiveFlow& flow, const ps_decoded_packet& pkt, b
     DirectionMetrics& dir = is_a_to_b ? dir_a_ : dir_b_;
     DirectionMetrics& peer = is_a_to_b ? dir_b_ : dir_a_;
     const bool syn = (pkt.tcp_flags & PS_TCP_FLAG_SYN) != 0u;
+    const bool ack = (pkt.tcp_flags & PS_TCP_FLAG_ACK) != 0u;
 
     if (syn) {
         if (!dir.syn_seen) {
@@ -23,7 +24,19 @@ void TcpFlowMetrics::on_packet(ActiveFlow& flow, const ps_decoded_packet& pkt, b
         } else if (pkt.tcp_seq == dir.syn_seq) {
             dir.syn_retransmitted = true;
             flow.summary.retransmissions++;
+            if (ack && handshake_measured_) {
+                flow.summary.has_handshake_rtt = false;
+                flow.summary.handshake_rtt_ns = 0;
+            }
         }
+    }
+
+    if (syn && ack && !handshake_measured_ && peer.syn_seen && !peer.syn_retransmitted &&
+        !dir.syn_retransmitted && pkt.tcp_ack == (peer.syn_seq + 1u) &&
+        pkt.timestamp_ns >= peer.syn_ts_ns) {
+        flow.summary.has_handshake_rtt = true;
+        flow.summary.handshake_rtt_ns = pkt.timestamp_ns - peer.syn_ts_ns;
+        handshake_measured_ = true;
     }
 
     if (is_keep_alive(dir, peer, pkt)) {
