@@ -5,16 +5,43 @@
 
 namespace packetscribe {
 
-static bool read_simple_name(const uint8_t* msg, std::size_t msg_len,
-                             std::size_t offset, std::string& out_name,
-                             std::size_t& out_next_offset) {
+bool dns_decompress_name(const uint8_t* msg, std::size_t msg_len,
+                         std::size_t offset, std::string& out_name,
+                         std::size_t& out_next_offset) {
     out_name.clear();
+    if (!msg || offset >= msg_len) {
+        return false;
+    }
+
     std::size_t pos = offset;
+    std::size_t after_first_jump = 0u;
+    bool jumped = false;
+    int jumps = 0;
+
     while (pos < msg_len) {
         const uint8_t len = msg[pos];
         if (len == 0u) {
-            out_next_offset = pos + 1u;
+            out_next_offset = jumped ? after_first_jump : (pos + 1u);
             return true;
+        }
+        if ((len & 0xC0u) == 0xC0u) {
+            if (pos + 1u >= msg_len) {
+                return false;
+            }
+            if (++jumps > kDnsMaxPointerJumps) {
+                return false;
+            }
+            const std::size_t target =
+                ((static_cast<std::size_t>(len & 0x3Fu)) << 8) | static_cast<std::size_t>(msg[pos + 1u]);
+            if (target >= msg_len || target == pos) {
+                return false;
+            }
+            if (!jumped) {
+                after_first_jump = pos + 2u;
+                jumped = true;
+            }
+            pos = target;
+            continue;
         }
         if ((len & 0xC0u) != 0u) {
             return false;
@@ -24,6 +51,9 @@ static bool read_simple_name(const uint8_t* msg, std::size_t msg_len,
         }
         if (!out_name.empty()) {
             out_name.push_back('.');
+        }
+        if (out_name.size() + len > 255u) {
+            return false;
         }
         for (std::size_t i = 0; i < len; ++i) {
             const char ch = static_cast<char>(msg[pos + 1u + i]);
@@ -60,7 +90,7 @@ bool dns_parse_message(const uint8_t* msg, std::size_t msg_len, DnsMessage& out)
     std::size_t pos = kDnsHeaderLen;
     if (out.qd_count > 0u) {
         std::size_t next_pos = 0;
-        if (!read_simple_name(msg, msg_len, pos, out.qname, next_pos)) {
+        if (!dns_decompress_name(msg, msg_len, pos, out.qname, next_pos)) {
             return false;
         }
         pos = next_pos;
