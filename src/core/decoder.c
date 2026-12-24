@@ -194,3 +194,108 @@ ps_skip_reason ps_decode_ipv6(const uint8_t* data, size_t len,
     *out_l4_len = cur_len;
     return PS_SKIP_NONE;
 }
+
+ps_skip_reason ps_decode_packet(uint16_t link_type, const uint8_t* data, size_t len,
+                                ps_decoded_packet* out) {
+    if (!out) {
+        return PS_SKIP_TRUNCATED_ETH;
+    }
+    memset(out, 0, sizeof(*out));
+    if (link_type != PS_LINKTYPE_ETHERNET) {
+        return PS_SKIP_UNSUPPORTED_LINKTYPE;
+    }
+
+    uint16_t ethertype = 0u;
+    const uint8_t* l2_payload = NULL;
+    size_t l2_payload_len = 0u;
+    ps_skip_reason r = ps_decode_ethernet(data, len, &ethertype, &l2_payload, &l2_payload_len);
+    if (r != PS_SKIP_NONE) {
+        return r;
+    }
+
+    r = ps_decode_vlan(ethertype, l2_payload, l2_payload_len, &ethertype,
+                       &out->vlan_id, &out->vlan_count, &l2_payload, &l2_payload_len);
+    if (r != PS_SKIP_NONE) {
+        return r;
+    }
+
+    const uint8_t* l4 = NULL;
+    size_t l4_len = 0u;
+    if (ethertype == PS_ETHERTYPE_IPV4) {
+        r = ps_decode_ipv4(l2_payload, l2_payload_len, out, &l4, &l4_len);
+    } else if (ethertype == PS_ETHERTYPE_IPV6) {
+        r = ps_decode_ipv6(l2_payload, l2_payload_len, out, &l4, &l4_len);
+    } else {
+        return PS_SKIP_UNSUPPORTED_ETHERTYPE;
+    }
+    if (r != PS_SKIP_NONE) {
+        return r;
+    }
+
+    if (out->l4_proto == PS_IP_PROTO_TCP) {
+        return ps_decode_tcp(l4, l4_len, out);
+    }
+    if (out->l4_proto == PS_IP_PROTO_UDP) {
+        return ps_decode_udp(l4, l4_len, out);
+    }
+    return PS_SKIP_UNSUPPORTED_L4;
+}
+
+void ps_format_ip(uint8_t ip_version, const uint8_t addr[16], char* out, size_t out_size) {
+    if (!out || out_size == 0u) {
+        return;
+    }
+    if (ip_version == 4u) {
+        snprintf(out, out_size, "%u.%u.%u.%u",
+                 (unsigned)addr[0], (unsigned)addr[1],
+                 (unsigned)addr[2], (unsigned)addr[3]);
+        return;
+    }
+    if (ip_version == 6u) {
+        uint16_t groups[8];
+        for (size_t i = 0u; i < 8u; ++i) {
+            groups[i] = (uint16_t)(((uint16_t)addr[i * 2u] << 8) | (uint16_t)addr[i * 2u + 1u]);
+        }
+        /* Find longest run of zero groups for RFC 5952 compression */
+        size_t best_start = 8u;
+        size_t best_len = 0u;
+        size_t cur_start = 0u;
+        size_t cur_len = 0u;
+        for (size_t i = 0u; i < 8u; ++i) {
+            if (groups[i] == 0u) {
+                if (cur_len == 0u) {
+                    cur_start = i;
+                }
+                cur_len++;
+                if (cur_len > best_len) {
+                    best_start = cur_start;
+                    best_len = cur_len;
+                }
+            } else {
+                cur_len = 0u;
+            }
+        }
+        if (best_len < 2u) {
+            best_start = 8u;
+            best_len = 0u;
+        }
+        size_t pos = 0u;
+        for (size_t i = 0u; i < 8u; ++i) {
+            if (i == best_start) {
+                int w = snprintf(out + pos, out_size - pos, "::");
+                if (w > 0 && (size_t)w < out_size - pos) {
+                    pos += (size_t)w;
+                }
+                i += best_len - 1u;
+                continue;
+            }
+            const char* sep = (pos > 0u && out[pos - 1u] != ':') ? ":" : "";
+            int w = snprintf(out + pos, out_size - pos, "%s%x", sep, (unsigned)groups[i]);
+            if (w > 0 && (size_t)w < out_size - pos) {
+                pos += (size_t)w;
+            }
+        }
+        return;
+    }
+    out[0] = '\0';
+}
