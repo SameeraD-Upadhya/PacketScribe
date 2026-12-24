@@ -62,6 +62,7 @@ PS_TEST(randomised_scenarios_match_expected_metrics) {
         std::string row_line;
         std::getline(fcsv, header);
         std::getline(fcsv, row_line);
+        fcsv.close();
         const auto row = split_simple_csv(row_line);
         PS_ASSERT_EQ(std::stoll(row[6]), sc.expected.expected_handshake_rtt_ns);
         PS_ASSERT_EQ(std::stoll(row[8]), sc.expected.expected_dns_delay_ns);
