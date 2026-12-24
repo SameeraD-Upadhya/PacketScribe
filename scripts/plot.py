@@ -150,6 +150,34 @@ def plot_rtt_percentiles(flows: List[Dict[str, str]], out_path: Path, max_flows:
     plt.close(fig)
 
 
+def plot_retransmissions(flows: List[Dict[str, str]], out_path: Path, max_flows: int = 20) -> None:
+    with_issues = [
+        r for r in flows
+        if (_parse_int(r["retransmissions"]) or 0) > 0 or (_parse_int(r["out_of_order"]) or 0) > 0
+    ]
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    if not with_issues:
+        ax.text(0.5, 0.5, "No retransmissions or out-of-order segments detected",
+                ha="center", va="center", transform=ax.transAxes)
+        ax.set_axis_off()
+    else:
+        t0 = min(_parse_int(r["start_ns"]) or 0 for r in with_issues)
+        ranked = sorted(with_issues, key=lambda r: _parse_int(r["start_ns"]) or 0)[:max_flows]
+        times_s = [((_parse_int(r["start_ns"]) or 0) - t0) / 1_000_000_000.0 for r in ranked]
+        rtx = [_parse_int(r["retransmissions"]) or 0 for r in ranked]
+        ooo = [_parse_int(r["out_of_order"]) or 0 for r in ranked]
+
+        ax.bar(times_s, rtx, width=0.05, label="Retransmissions", color="#E45756", alpha=0.85)
+        ax.scatter(times_s, ooo, label="Out-of-order", color="#4C78A8", zorder=3)
+        ax.set_xlabel("Relative flow start time (s)")
+        ax.set_ylabel("Segment count")
+        ax.legend(loc="best", fontsize=8)
+    ax.set_title("PacketScribe Retransmission & Out-of-Order Timeline")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
 def main(argv: List[str]) -> int:
     if len(argv) < 2:
         print("Usage: python scripts/plot.py <report_dir>", file=sys.stderr)
@@ -159,6 +187,7 @@ def main(argv: List[str]) -> int:
         data = load_reports(report_dir)
         plot_waterfall(data["flows"], report_dir / "rtt_waterfall.png")
         plot_rtt_percentiles(data["flows"], report_dir / "rtt_percentiles.png")
+        plot_retransmissions(data["flows"], report_dir / "retransmissions.png")
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
