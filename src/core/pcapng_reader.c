@@ -177,3 +177,76 @@ ps_status ps_pcapng_parse_shb(ps_pcapng_reader* reader, const ps_pcapng_block* b
     reader->interface_count = 0u;
     return PS_OK;
 }
+
+ps_status ps_pcapng_parse_idb(ps_pcapng_reader* reader, const ps_pcapng_block* block) {
+    if (!reader || !block) {
+        return PS_ERR_INVALID_ARG;
+    }
+    if (!reader->has_section) {
+        return PS_ERR_NO_SECTION;
+    }
+    if (block->body_len < 8u) {
+        return PS_ERR_TRUNCATED;
+    }
+    if (reader->interface_count >= PS_PCAPNG_MAX_INTERFACES) {
+        return PS_ERR_UNSUPPORTED;
+    }
+
+    ps_byte_reader r;
+    ps_reader_init(&r, block->body, block->body_len);
+    int be = reader->big_endian;
+
+    uint16_t link_type = 0u;
+    uint16_t reserved = 0u;
+    uint32_t snap_len = 0u;
+    if (!ps_read_u16_endian(&r, be, &link_type) ||
+        !ps_read_u16_endian(&r, be, &reserved) ||
+        !ps_read_u32_endian(&r, be, &snap_len)) {
+        return PS_ERR_TRUNCATED;
+    }
+
+    ps_pcapng_interface iface;
+    memset(&iface, 0, sizeof(iface));
+    iface.link_type = link_type;
+    iface.snap_len = snap_len;
+    iface.ts_resol_raw = 6u;       /* default: microseconds (10^-6) */
+    iface.ts_resol_is_binary = 0;
+    iface.ts_resol_exp = 6u;
+    iface.ts_offset_sec = 0;
+
+    while (ps_reader_remaining(&r) >= 4u) {
+        uint16_t opt_code = 0u;
+        uint16_t opt_len = 0u;
+        if (!ps_read_u16_endian(&r, be, &opt_code) ||
+            !ps_read_u16_endian(&r, be, &opt_len)) {
+            return PS_ERR_MALFORMED_OPTION;
+        }
+        if (opt_code == 0u) {  /* opt_endofopt */
+            break;
+        }
+        size_t padded_len = ((size_t)opt_len + 3u) & ~(size_t)3u;
+        if (ps_reader_remaining(&r) < padded_len) {
+            return PS_ERR_MALFORMED_OPTION;
+        }
+        const uint8_t* val = NULL;
+        if (!ps_read_slice(&r, padded_len, &val)) {
+            return PS_ERR_MALFORMED_OPTION;
+        }
+        if (opt_code == 9u && opt_len >= 1u) {  /* if_tsresol */
+            uint8_t raw = val[0];
+            iface.ts_resol_raw = raw;
+            iface.ts_resol_is_binary = (raw & 0x80u) != 0u ? 1 : 0;
+            iface.ts_resol_exp = (uint8_t)(raw & 0x7Fu);
+        } else if (opt_code == 14u && opt_len == 8u) {  /* if_tsoffset */
+            ps_byte_reader vr;
+            uint64_t off_u = 0u;
+            ps_reader_init(&vr, val, 8u);
+            if (ps_read_u64_endian(&vr, be, &off_u)) {
+                iface.ts_offset_sec = (int64_t)off_u;
+            }
+        }
+    }
+
+    reader->interfaces[reader->interface_count++] = iface;
+    return PS_OK;
+}
