@@ -42,4 +42,30 @@ bool export_flows_csv(const std::string& path, const std::vector<FlowSummary>& f
     return csv.good();
 }
 
+bool export_dns_csv(const std::string& path, const std::vector<DnsRecord>& records) {
+    CsvWriter csv(path);
+    if (!csv.is_open()) {
+        return false;
+    }
+    csv.write_row({
+        "dns_id", "time_ns", "client", "server", "name", "type",
+        "rcode", "delay_ns", "retries", "status"
+    });
+    for (const auto& r : records) {
+        csv.write_row({
+            std::to_string(r.record_id),
+            std::to_string(r.query_time_ns),
+            r.client.format(),
+            r.server.format(),
+            r.qname,
+            std::to_string(r.qtype),
+            r.answered ? std::to_string(r.rcode) : "",
+            CsvWriter::opt_i64(r.has_delay, r.delay_ns),
+            std::to_string(r.retries),
+            r.status
+        });
+    }
+    return csv.good();
+}
+
 }  // namespace packetscribe
