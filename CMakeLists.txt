@@ -25,6 +25,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerOptions.cmake)
 add_library(packetscribe_core STATIC
     src/core/version.c
     src/core/byte_reader.c
+    src/core/status.c
 )
 target_include_directories(packetscribe_core
     PUBLIC
