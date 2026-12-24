@@ -52,7 +52,62 @@ ActiveFlow& FlowTable::process_tcp(const ps_decoded_packet& pkt, bool& out_is_a_
         flow.summary.has_first_data = true;
         flow.summary.first_data_ns = pkt.timestamp_ns;
     }
+    update_state_and_direction(flow, pkt, out_is_a_to_b);
     return flow;
+}
+
+void FlowTable::update_state_and_direction(ActiveFlow& flow, const ps_decoded_packet& pkt,
+                                           bool is_a_to_b) {
+    const bool syn = (pkt.tcp_flags & PS_TCP_FLAG_SYN) != 0u;
+    const bool ack = (pkt.tcp_flags & PS_TCP_FLAG_ACK) != 0u;
+    const bool fin = (pkt.tcp_flags & PS_TCP_FLAG_FIN) != 0u;
+    const bool rst = (pkt.tcp_flags & PS_TCP_FLAG_RST) != 0u;
+
+    if (rst) {
+        flow.summary.state = TcpConnState::Closed;
+        emit_event(pkt.timestamp_ns, flow.summary.flow_id, "RST");
+        return;
+    }
+
+    if (syn && !ack) {
+        if (!flow.syn_seen) {
+            flow.syn_seen = true;
+            flow.syn_from_a = is_a_to_b;
+            flow.syn_seq = pkt.tcp_seq;
+            flow.syn_ts_ns = pkt.timestamp_ns;
+            flow.summary.state = TcpConnState::SynSent;
+            emit_event(pkt.timestamp_ns, flow.summary.flow_id, "SYN");
+        }
+        return;
+    }
+
+    if (syn && ack) {
+        if (!flow.syn_ack_seen) {
+            flow.syn_ack_seen = true;
+            flow.syn_ack_seq = pkt.tcp_seq;
+            flow.summary.state = TcpConnState::SynReceived;
+            emit_event(pkt.timestamp_ns, flow.summary.flow_id, "SYN_ACK");
+        }
+        return;
+    }
+
+    if (fin) {
+        if (is_a_to_b) {
+            flow.fin_from_a = true;
+        } else {
+            flow.fin_from_b = true;
+        }
+        flow.summary.state = (flow.fin_from_a && flow.fin_from_b)
+                                 ? TcpConnState::Closed
+                                 : TcpConnState::Closing;
+        emit_event(pkt.timestamp_ns, flow.summary.flow_id, "FIN");
+        return;
+    }
+
+    if (ack && flow.summary.state == TcpConnState::SynReceived) {
+        flow.summary.state = TcpConnState::Established;
+        emit_event(pkt.timestamp_ns, flow.summary.flow_id, "ESTABLISHED");
+    }
 }
 
 void FlowTable::expire_idle(int64_t now_ns) {
