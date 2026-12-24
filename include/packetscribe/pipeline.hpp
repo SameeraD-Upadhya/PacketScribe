@@ -15,6 +15,8 @@ struct AnalyzeResult {
     uint64_t total_flows = 0;
     uint64_t total_dns = 0;
     uint64_t skipped_total = 0;
+    double duration_ms = 0.0;
+    double packets_per_sec = 0.0;
 };
 
 AnalyzeResult run_analyze(const std::string& input_path,
