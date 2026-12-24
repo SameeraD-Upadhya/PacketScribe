@@ -157,4 +157,68 @@ bool dns_parse_message(const uint8_t* msg, std::size_t msg_len, DnsMessage& out)
     return true;
 }
 
+DnsTracker::DnsTracker(int64_t timeout_ns, int64_t link_window_ns)
+    : timeout_ns_(timeout_ns), link_window_ns_(link_window_ns) {}
+
+bool DnsTracker::on_packet(const ps_decoded_packet& pkt) {
+    if (!pkt.is_dns_udp || !pkt.payload || pkt.payload_len == 0u) {
+        return false;
+    }
+
+    DnsMessage msg;
+    if (!dns_parse_message(pkt.payload, pkt.payload_len, msg)) {
+        return false;
+    }
+
+    Endpoint src;
+    src.ip_version = pkt.ip_version;
+    std::memcpy(src.ip.data(), pkt.src_ip, 16u);
+    src.port = pkt.src_port;
+
+    Endpoint dst;
+    dst.ip_version = pkt.ip_version;
+    std::memcpy(dst.ip.data(), pkt.dst_ip, 16u);
+    dst.port = pkt.dst_port;
+
+    if (!msg.is_response) {
+        PendingKey key{src, dst, msg.tx_id, msg.qname, msg.qtype};
+        auto it = pending_.find(key);
+        if (it == pending_.end()) {
+            DnsRecord rec;
+            rec.record_id = next_id_++;
+            rec.query_time_ns = pkt.timestamp_ns;
+            rec.last_query_time_ns = pkt.timestamp_ns;
+            rec.client = src;
+            rec.server = dst;
+            rec.tx_id = msg.tx_id;
+            rec.qname = msg.qname;
+            rec.qtype = msg.qtype;
+            rec.status = "unanswered";
+            pending_.emplace(std::move(key), std::move(rec));
+        } else {
+            it->second.retries++;
+            it->second.last_query_time_ns = pkt.timestamp_ns;
+        }
+        return true;
+    }
+
+    // Response: source is server, destination is client
+    PendingKey key{dst, src, msg.tx_id, msg.qname, msg.qtype};
+    auto it = pending_.find(key);
+    if (it != pending_.end()) {
+        DnsRecord rec = std::move(it->second);
+        pending_.erase(it);
+        rec.answered = true;
+        rec.rcode = msg.rcode;
+        if (pkt.timestamp_ns >= rec.query_time_ns) {
+            rec.has_delay = true;
+            rec.delay_ns = pkt.timestamp_ns - rec.query_time_ns;
+        }
+        rec.status = "answered";
+        rec.ip_answers = std::move(msg.ip_answers);
+        completed_.push_back(std::move(rec));
+    }
+    return true;
+}
+
 }  // namespace packetscribe
