@@ -110,6 +110,15 @@ ps_status ps_pcapng_read_block(ps_pcapng_reader* reader, ps_pcapng_block* out_bl
         return PS_ERR_OVERSIZED_BLOCK;
     }
 
+    if (is_shb && total_len < 28u) {
+        reader->skip_counts[PS_SKIP_TRUNCATED_BLOCK]++;
+        return PS_ERR_TRUNCATED;
+    }
+
+    if (!is_shb && !reader->has_section) {
+        return PS_ERR_NO_SECTION;
+    }
+
     ps_status st = ensure_buf(reader, total_len);
     if (st != PS_OK) {
         return st;
