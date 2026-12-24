@@ -178,6 +178,68 @@ def plot_retransmissions(flows: List[Dict[str, str]], out_path: Path, max_flows:
     plt.close(fig)
 
 
+def generate_findings(
+    flows: List[Dict[str, str]],
+    dns_rows: List[Dict[str, str]],
+    dns_slow_ms: float = 200.0,
+    rtx_pct_threshold: float = 2.0,
+    p95_p50_ratio: float = 3.0,
+    min_rtt_samples: int = 20,
+) -> List[str]:
+    lines: List[str] = [
+        "PacketScribe Findings",
+        "Note: Data RTT metrics are meaningful only for captures taken on the client.",
+        "",
+    ]
+    found_any = False
+
+    for d in dns_rows:
+        delay_ns = _parse_int(d["delay_ns"])
+        if d["status"] == "unanswered":
+            found_any = True
+            lines.append(
+                f"- Possible DNS outage or packet loss for '{d['name']}' (dns_id={d['dns_id']}): "
+                f"unanswered after {d['retries']} retries."
+            )
+        elif delay_ns is not None and (delay_ns / 1_000_000.0) > dns_slow_ms:
+            found_any = True
+            lines.append(
+                f"- Possible slow DNS resolver for '{d['name']}' (dns_id={d['dns_id']}): "
+                f"delay {delay_ns / 1_000_000.0:.2f} ms exceeds {dns_slow_ms:.1f} ms threshold."
+            )
+
+    for f in flows:
+        pkts = _parse_int(f["packets"]) or 0
+        rtx = _parse_int(f["retransmissions"]) or 0
+        if pkts > 0 and (100.0 * rtx / pkts) > rtx_pct_threshold:
+            found_any = True
+            lines.append(
+                f"- Possible packet loss or congestion on flow {f['flow_id']} ({f['client']} -> {f['server']}): "
+                f"{rtx}/{pkts} packets ({100.0 * rtx / pkts:.2f}%) retransmitted (threshold {rtx_pct_threshold:.1f}%)."
+            )
+
+        samples = _parse_int(f["rtt_sample_count"]) or 0
+        p50 = _parse_int(f["rtt_p50_ns"])
+        p95 = _parse_int(f["rtt_p95_ns"])
+        if samples >= min_rtt_samples and p50 is not None and p95 is not None and p50 > 0:
+            ratio = p95 / p50
+            if ratio > p95_p50_ratio:
+                found_any = True
+                lines.append(
+                    f"- Possible jitter or queueing delay on flow {f['flow_id']} ({f['client']} -> {f['server']}): "
+                    f"p95 {p95 / 1_000_000.0:.2f} ms is {ratio:.2f}x p50 {p50 / 1_000_000.0:.2f} ms "
+                    f"across {samples} samples."
+                )
+
+    if not found_any:
+        lines.append("- No latency or loss findings exceeded configured thresholds.")
+    return lines
+
+
+def write_findings(lines: List[str], out_path: Path) -> None:
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main(argv: List[str]) -> int:
     if len(argv) < 2:
         print("Usage: python scripts/plot.py <report_dir>", file=sys.stderr)
@@ -188,6 +250,8 @@ def main(argv: List[str]) -> int:
         plot_waterfall(data["flows"], report_dir / "rtt_waterfall.png")
         plot_rtt_percentiles(data["flows"], report_dir / "rtt_percentiles.png")
         plot_retransmissions(data["flows"], report_dir / "retransmissions.png")
+        findings = generate_findings(data["flows"], data["dns"])
+        write_findings(findings, report_dir / "findings.txt")
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
